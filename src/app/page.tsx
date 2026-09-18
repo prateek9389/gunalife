@@ -105,10 +105,6 @@ export default function Home() {
   }, [isLoading]);
 
   const handleAddToCart = (product: Product) => {
-    if (!auth.currentUser) {
-      window.dispatchEvent(new CustomEvent('open-auth-modal'));
-      return;
-    }
 
     setCartItems((prev) => {
       const existing = prev.find((item) => item.product.id === product.id);

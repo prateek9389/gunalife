@@ -47,7 +47,7 @@ export default function OrderDetailsPage({ params }: { params: Promise<{ id: str
         unsubscribeOrder = onSnapshot(doc(db, "orders", orderId), (orderDoc) => {
           if (orderDoc.exists()) {
             const data = orderDoc.data();
-            if (data.userId === currentUser.uid || currentUser.email === "auraadmin123@gmail.com") {
+            if (data.userId === currentUser.uid || currentUser.email === "prateeksengar8882@gmail.com") {
               setOrder(data);
             } else {
               setError("You do not have permission to view this order.");
@@ -76,7 +76,7 @@ export default function OrderDetailsPage({ params }: { params: Promise<{ id: str
 
   const currentUserIsAdmin = (uid: string) => {
     // Basic check - true auth should be handled in firestore rules
-    return user?.email === "auraadmin123@gmail.com";
+    return user?.email === "prateeksengar8882@gmail.com";
   };
 
   const getStatusColor = (status: string) => {
@@ -165,7 +165,8 @@ export default function OrderDetailsPage({ params }: { params: Promise<{ id: str
   }
 
   return (
-    <div className="flex flex-col min-h-screen bg-[#FFFFFF] selection:bg-[#5BA6D6] selection:text-[#0D3C6A] pt-20">
+    <>
+    <div className="flex flex-col min-h-screen bg-[#FFFFFF] selection:bg-[#5BA6D6] selection:text-[#0D3C6A] pt-20 print:hidden">
       <Header cartItems={[]} onUpdateQuantity={() => { }} onRemoveItem={() => { }} />
 
       <main className="flex-grow max-w-4xl mx-auto w-full px-4 sm:px-6 lg:px-8 py-12 text-left">
@@ -188,10 +189,12 @@ export default function OrderDetailsPage({ params }: { params: Promise<{ id: str
             <span className={`inline-block text-[10px] font-bold uppercase tracking-wider px-4 py-1.5 rounded-full border ${getStatusColor(order.status)}`}>
               {order.status || "Processing"}
             </span>
-            <button onClick={() => window.print()} className="no-print bg-[#0D3C6A] hover:bg-[#383838] text-white px-5 py-2 rounded-full text-[10px] font-bold uppercase tracking-widest transition-all shadow-sm flex items-center gap-2">
-              <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
-              Download Invoice
-            </button>
+            {order.status === "Delivered" && (
+              <button onClick={() => window.print()} className="no-print bg-[#0D3C6A] hover:bg-[#383838] text-white px-5 py-2 rounded-full text-[10px] font-bold uppercase tracking-widest transition-all shadow-sm flex items-center gap-2">
+                <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
+                Download Invoice
+              </button>
+            )}
           </div>
         </div>
 
@@ -479,5 +482,95 @@ export default function OrderDetailsPage({ params }: { params: Promise<{ id: str
         </div>
       )}
     </div>
+
+    {/* INVOICE LAYOUT (PRINT ONLY) */}
+    {order.status === "Delivered" && (
+      <div className="hidden print:block bg-white text-black p-10 font-sans max-w-4xl mx-auto">
+        {/* Invoice Header */}
+        <div className="flex justify-between items-start border-b-2 border-gray-800 pb-6 mb-8">
+          <div>
+            <h1 className="text-4xl font-black tracking-widest uppercase text-gray-900 mb-2">INVOICE</h1>
+            <p className="text-sm font-bold text-gray-800">Order ID: {order.orderId}</p>
+            <p className="text-sm font-bold text-gray-800">Date: {order.date}</p>
+          </div>
+          <div className="text-right">
+            <h2 className="text-xl font-black uppercase tracking-widest text-gray-900 mb-1">GUNALIFE</h2>
+            <p className="text-sm font-bold text-gray-800">Advanced Longevity</p>
+            <p className="text-sm font-bold text-gray-800">www.gunalife.com</p>
+          </div>
+        </div>
+
+        {/* Details section */}
+        <div className="flex justify-between mb-12">
+          <div className="w-1/2 pr-4">
+            <h3 className="text-xs font-black text-gray-800 uppercase tracking-widest mb-3 border-b border-gray-400 pb-1">Billed To</h3>
+            <p className="text-base font-black text-gray-900">{order.customerName}</p>
+            <p className="text-sm font-bold text-gray-800 mt-1 whitespace-pre-wrap">{order.shippingAddress}</p>
+          </div>
+          <div className="w-1/2 pl-4 text-right">
+            <h3 className="text-xs font-black text-gray-800 uppercase tracking-widest mb-3 border-b border-gray-400 pb-1">Seller Details</h3>
+            <p className="text-base font-black text-gray-900">Gunalife Skincare Pvt. Ltd.</p>
+            <p className="text-sm font-bold text-gray-800 mt-1">123 Wellness Avenue<br/>Mumbai, India 400001<br/>support@gunalife.com</p>
+          </div>
+        </div>
+
+        {/* Products Table */}
+        <table className="w-full mb-12 text-left">
+          <thead>
+            <tr className="border-b-2 border-gray-800">
+              <th className="py-3 text-xs font-black text-gray-800 uppercase tracking-wider w-1/2">Item Description</th>
+              <th className="py-3 text-xs font-black text-gray-800 uppercase tracking-wider text-center">Qty</th>
+              <th className="py-3 text-xs font-black text-gray-800 uppercase tracking-wider text-right">Price</th>
+              <th className="py-3 text-xs font-black text-gray-800 uppercase tracking-wider text-right">Amount</th>
+            </tr>
+          </thead>
+          <tbody>
+            {order.items?.map((item: any, idx: number) => (
+              <tr key={idx} className="border-b border-gray-300">
+                <td className="py-4 text-sm font-bold text-gray-900">{item.name}</td>
+                <td className="py-4 text-sm font-bold text-gray-800 text-center">{item.quantity}</td>
+                <td className="py-4 text-sm font-bold text-gray-800 text-right">₹{item.price.toFixed(2)}</td>
+                <td className="py-4 text-sm font-black text-gray-900 text-right">₹{(item.price * item.quantity).toFixed(2)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+
+        {/* Totals */}
+        <div className="flex justify-end border-t border-gray-300 pt-6">
+          <div className="w-64 space-y-3">
+            <div className="flex justify-between text-sm font-bold text-gray-800">
+              <span>Subtotal:</span>
+              <span>₹{(order.subtotal || order.items?.reduce((acc: number, item: any) => acc + (item.price * item.quantity), 0) || 0).toFixed(2)}</span>
+            </div>
+            {order.discountAmount > 0 && (
+              <div className="flex justify-between text-sm font-bold text-green-700">
+                <span>Discount:</span>
+                <span>-₹{(order.discountAmount || 0).toFixed(2)}</span>
+              </div>
+            )}
+            <div className="flex justify-between text-sm font-bold text-gray-800">
+              <span>Shipping:</span>
+              <span>{order.shippingCost > 0 ? `₹${(order.shippingCost || 0).toFixed(2)}` : "Free"}</span>
+            </div>
+            <div className="flex justify-between text-sm font-bold text-gray-800 pb-3 border-b border-gray-400">
+              <span>Taxes:</span>
+              <span>₹{(order.taxAmount || 0).toFixed(2)}</span>
+            </div>
+            <div className="flex justify-between text-lg font-black text-gray-900 pt-1">
+              <span>Total:</span>
+              <span>₹{(order.total || 0).toFixed(2)}</span>
+            </div>
+          </div>
+        </div>
+
+        {/* Footer Note */}
+        <div className="mt-20 text-center text-xs text-gray-700 font-bold tracking-wide">
+          <p>Thank you for shopping with GUNALIFE.</p>
+          <p>This is a computer-generated document. No signature is required.</p>
+        </div>
+      </div>
+    )}
+    </>
   );
 }

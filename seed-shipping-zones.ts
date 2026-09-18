@@ -29,7 +29,7 @@ async function seedShippingZones() {
   // Authenticate as Admin to allow Firestore writes
   try {
     console.log("Authenticating with Firebase...");
-    await signInWithEmailAndPassword(auth, "auraadmin123@gmail.com", "auraadmin123");
+    await signInWithEmailAndPassword(auth, "prateeksengar8882@gmail.com", "auraadmin123");
     console.log("Authenticated successfully.");
   } catch (err) {
     console.error("Failed to authenticate:", err);

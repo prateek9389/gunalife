@@ -98,7 +98,7 @@ export const PRODUCTS = [
     category: "Serums",
     description: "Calming face oil with active hemp botanical extracts",
     price: 25.00,
-    image: "/radiance-serum.png",
+    image: "/premium-cbd-oil.jpg",
     ingredients: ["Vitamin E"]
   },
   {
@@ -123,7 +123,7 @@ export const PRODUCTS = [
 
 // Firebase Setup
 import { initializeApp } from "firebase/app";
-import { getFirestore, doc, setDoc } from "firebase/firestore";
+import { getFirestore, doc, setDoc, initializeFirestore } from "firebase/firestore";
 import { getAuth, signInWithEmailAndPassword } from "firebase/auth";
 
 const firebaseConfig = {
@@ -137,7 +137,7 @@ const firebaseConfig = {
 };
 
 const app = initializeApp(firebaseConfig);
-const db = getFirestore(app);
+const db = initializeFirestore(app, { experimentalForceLongPolling: true });
 const auth = getAuth(app);
 
 // Cloudinary Setup
@@ -181,7 +181,7 @@ async function seed() {
   // Authenticate as Admin to allow Firestore writes
   try {
     console.log("Authenticating with Firebase...");
-    await signInWithEmailAndPassword(auth, "auraadmin123@gmail.com", "auraadmin123");
+    await signInWithEmailAndPassword(auth, "prateeksengar8882@gmail.com", "prateeksengar8882");
     console.log("Authenticated successfully.");
   } catch (err) {
     console.error("Failed to authenticate:", err);

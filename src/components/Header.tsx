@@ -519,8 +519,12 @@ export default function Header({
                   <p className="text-[10px] text-[#00A896] mb-6">Shipping & taxes calculated at checkout.</p>
                   <button
                     onClick={() => {
-                      setIsCartOpen(false);
-                      router.push("/checkout");
+                      if (!auth.currentUser) {
+                        window.dispatchEvent(new CustomEvent('open-auth-modal'));
+                      } else {
+                        setIsCartOpen(false);
+                        router.push("/checkout");
+                      }
                     }}
                     className="w-full text-center block bg-[#0D3C6A] hover:bg-[#383838] text-[#FFFFFF] py-3.5 rounded-full text-xs font-bold uppercase tracking-widest transition-all duration-300 transform active:scale-[0.98]"
                   >
@@ -537,7 +541,13 @@ export default function Header({
       <AuthModal
         isOpen={isAuthModalOpen}
         onClose={() => setIsAuthModalOpen(false)}
-        onSuccess={() => setIsAuthModalOpen(false)}
+        onSuccess={() => {
+          setIsAuthModalOpen(false);
+          if (isCartOpen) {
+            setIsCartOpen(false);
+            router.push("/checkout");
+          }
+        }}
         initialIsLogin={true}
       />
     </>

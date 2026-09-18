@@ -121,10 +121,6 @@ export default function ShopPage() {
   }, [toastMessage]);
 
   const handleAddToCart = (product: Product) => {
-    if (!auth.currentUser) {
-      window.dispatchEvent(new CustomEvent('open-auth-modal'));
-      return;
-    }
 
     setCartItems((prev) => {
       const existing = prev.find((item) => item.product.id === product.id);
@@ -185,12 +181,32 @@ export default function ShopPage() {
     setExpandedSections((prev) => ({ ...prev, [section]: !prev[section] }));
   };
 
+  const [selectedQuantities, setSelectedQuantities] = useState<{ [key: string]: { label: string, price: number, image?: string } }>({});
+  const [openDropdownId, setOpenDropdownId] = useState<string | null>(null);
+
+  // Close dropdown on click outside
+  const dropdownRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    function handleClickOutside(event: MouseEvent) {
+      if (dropdownRef.current && !dropdownRef.current.contains(event.target as Node)) {
+        setOpenDropdownId(null);
+      }
+    }
+    document.addEventListener("mousedown", handleClickOutside);
+    return () => document.removeEventListener("mousedown", handleClickOutside);
+  }, []);
+
   // Load dynamic products
   const [dynamicProducts, setDynamicProducts] = useState<Product[]>([]);
   useEffect(() => {
     const unsub = onSnapshot(collection(db, "products"), (snap) => {
       const prods: Product[] = snap.docs.map(doc => {
         const data = doc.data() as FirestoreProduct;
+        const defaultQuantities = [
+          { label: "25ml", price: 50 },
+          { label: "50ml", price: 100 },
+          { label: "100ml", price: 150 }
+        ];
         return {
           id: data.id || doc.id,
           name: data.name || "Unknown Product",
@@ -200,6 +216,7 @@ export default function ShopPage() {
           image: data.mainImage || "/placeholder.png",
           tag: data.isFeatured ? "HIT" : undefined,
           ingredients: data.ingredients || [],
+          quantities: data.quantities && data.quantities.length > 0 ? data.quantities : defaultQuantities,
           returnPolicyAvailable: data.returnPolicyAvailable,
           returnPolicyDays: data.returnPolicyDays
         };
@@ -620,7 +637,6 @@ export default function ShopPage() {
               </div>
             ) : (
               <>
-                {/* 3-Column Products Grid */}
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-x-8 gap-y-12">
                   {paginatedProducts.map((product) => (
                     <div
@@ -637,44 +653,103 @@ export default function ShopPage() {
                           className="object-contain p-4 opacity-95 group-hover:scale-105 transition-transform duration-500"
                         />
 
-                        {/* Top Left Hit/New Pill */}
-                        {product.tag && (
-                          <span className="absolute top-4 left-4 text-[7px] font-bold text-white bg-black px-2.5 py-1 rounded-full uppercase tracking-[0.2em] shadow-sm">
-                            {product.tag}
-                          </span>
-                        )}
                       </Link>
 
                       {/* Details row */}
-                      <div className="flex flex-col space-y-2">
-                        <div className="space-y-0.5 text-left">
-                          <span className="text-[9px] uppercase tracking-widest text-[#00A896] font-semibold">
-                            {product.category}
-                          </span>
-                          <Link href={`/product/${product.id}`} className="block">
-                            <h4 className="font-serif text-sm font-semibold text-[#0D3C6A] tracking-wide line-clamp-1 hover:text-black hover:underline transition-colors cursor-pointer">
-                              {product.name}
-                            </h4>
-                          </Link>
-                          <p className="text-[10px] text-[#00A896] line-clamp-1 leading-relaxed font-light">
-                            {product.description}
-                          </p>
+                      <div className="flex flex-col space-y-2 mt-4 text-left px-2 sm:px-0">
+                        <div className="flex items-start justify-between gap-4">
+                          <div className="space-y-0.5 w-full">
+                            <span className="text-[9px] uppercase tracking-widest text-[#00A896] font-semibold">
+                              {product.category}
+                            </span>
+                            <Link href={`/product/${product.id}`} className="block">
+                              <h4 className="font-serif text-sm sm:text-base font-semibold text-[#0D3C6A] tracking-wide line-clamp-1 hover:text-black hover:underline transition-colors cursor-pointer">
+                                {product.name}
+                              </h4>
+                            </Link>
+                          </div>
+
+                          {/* Quantity Dropdown */}
+                          {product.quantities && product.quantities.length > 0 && (() => {
+                            const sizeOptions = product.quantities.filter(q => !q.label.toLowerCase().includes("pack"));
+                            if (sizeOptions.length === 0) return null;
+                            return (
+                              <div className="relative z-20 shrink-0" ref={openDropdownId === product.id ? dropdownRef : null}>
+                                <button
+                                  onClick={(e) => {
+                                    e.preventDefault();
+                                    setOpenDropdownId(openDropdownId === product.id ? null : product.id);
+                                  }}
+                                  className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full border text-[9px] sm:text-[10px] font-bold uppercase tracking-widest transition-colors ${
+                                    openDropdownId === product.id 
+                                      ? 'bg-white border-[#0D3C6A] text-[#0D3C6A]' 
+                                      : 'bg-transparent border-[#B0B7C3] text-[#0D3C6A] hover:border-[#0D3C6A]'
+                                  }`}
+                                >
+                                  {(selectedQuantities[product.id]?.label || sizeOptions[0]?.label)}
+                                  <svg className={`w-3 h-3 transition-transform duration-200 ${openDropdownId === product.id ? 'rotate-180' : ''}`} fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 9l-7 7-7-7" />
+                                  </svg>
+                                </button>
+
+                                {openDropdownId === product.id && (
+                                  <div className="absolute right-0 top-full mt-1.5 w-32 bg-white border border-[#B0B7C3] rounded-xl shadow-xl overflow-hidden z-50">
+                                    {sizeOptions.map((q) => (
+                                      <button
+                                        key={q.label}
+                                        className={`w-full text-left px-3.5 py-2 text-[10px] sm:text-xs font-bold uppercase tracking-widest transition-colors ${
+                                          (selectedQuantities[product.id]?.label || sizeOptions[0]?.label) === q.label 
+                                            ? 'bg-[#FAF6F0] text-[#0D3C6A]' 
+                                            : 'text-[#0D3C6A]/80 hover:bg-[#FAF6F0]/50 hover:text-[#0D3C6A]'
+                                        }`}
+                                        onClick={(e) => {
+                                          e.preventDefault();
+                                          setSelectedQuantities(prev => ({ ...prev, [product.id]: q }));
+                                          setOpenDropdownId(null);
+                                        }}
+                                      >
+                                        {q.label}
+                                      </button>
+                                    ))}
+                                  </div>
+                                )}
+                              </div>
+                            );
+                          })()}
                         </div>
 
-                        <div className="flex items-center justify-between pt-1">
-                          <span className="text-sm font-bold text-[#0D3C6A] whitespace-nowrap">
-                            ₹{product.price.toFixed(2).replace(/\.00$/, "")}
-                          </span>
-                          <button
-                            onClick={() => handleAddToCart(product)}
-                            aria-label="Add to bag"
-                            className="w-8 h-8 rounded-full bg-white/95 border border-[#B0B7C3] text-[#0D3C6A] flex items-center justify-center shadow hover:bg-black hover:text-white hover:border-black transition-all"
-                          >
-                            <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.5" d="M16 11V7a4 4 0 00-8 0v4M5 9h14l1 12H4L5 9z" />
-                            </svg>
-                          </button>
-                        </div>
+                        <p className="text-[10px] sm:text-[11px] text-[#00A896] line-clamp-2 leading-relaxed font-light tracking-wide">
+                          {product.description}
+                        </p>
+                      </div>
+
+                      <div className="flex items-center justify-between pt-2 px-2 sm:px-0">
+                        <span className="text-xs sm:text-sm font-bold text-[#0D3C6A]">
+                          ₹{(selectedQuantities[product.id]?.price || (product.quantities && product.quantities.filter(q => !q.label.toLowerCase().includes("pack"))[0]?.price) || product.price).toFixed(2).replace(/\.00$/, "")}
+                        </span>
+                        <button
+                          onClick={(e) => {
+                            e.preventDefault();
+                            const activeQty = selectedQuantities[product.id] || (product.quantities && product.quantities.filter(q => !q.label.toLowerCase().includes("pack"))[0]);
+                            if (activeQty) {
+                              handleAddToCart({
+                                ...product,
+                                id: `${product.id}-${activeQty.label}`,
+                                name: `${product.name} - ${activeQty.label}`,
+                                price: activeQty.price,
+                                image: activeQty.image || product.image
+                              });
+                            } else {
+                              handleAddToCart(product);
+                            }
+                          }}
+                          aria-label={`Add ${product.name} to cart`}
+                          className="w-7 h-7 sm:w-8 sm:h-8 rounded-full border border-[#0D3C6A] text-[#0D3C6A] flex items-center justify-center transition-all duration-300 transform active:scale-95 cursor-pointer shadow-xs hover:bg-[#0D3C6A] hover:text-white"
+                        >
+                          <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 4v16m8-8H4" />
+                          </svg>
+                        </button>
                       </div>
                     </div>
                   ))}

@@ -9,7 +9,7 @@ import Fuse from "fuse.js";
 import { auth } from "@/lib/firebase";
 import { signInWithEmailAndPassword, onAuthStateChanged, signOut, User, updatePassword, EmailAuthProvider, reauthenticateWithCredential } from "firebase/auth";
 import { db } from "@/lib/firebase";
-import { collection, getDocs, doc, setDoc, getDoc, onSnapshot, updateDoc, arrayUnion } from "firebase/firestore";
+import { collection, getDocs, doc, setDoc, getDoc, onSnapshot, updateDoc, arrayUnion, deleteDoc } from "firebase/firestore";
 import ProductManager from "./ProductManager";
 import CategoryManager from "./CategoryManager";
 import HeroManager from "./HeroManager";
@@ -154,7 +154,7 @@ export default function AdminPanel() {
   const [showNotifications, setShowNotifications] = useState(false);
   const [orders, setOrders] = useState<OrderDetails[]>([]);
   const [selectedOrder, setSelectedOrder] = useState<OrderDetails | null>(null);
-  const [productList, setProductList] = useState<Product[]>(PRODUCTS);
+  const [productList, setProductList] = useState<any[]>(PRODUCTS);
   const [pendingStatusUpdate, setPendingStatusUpdate] = useState<{ orderId: string, status: string } | null>(null);
 
   // Monthly Target Modal State
@@ -249,7 +249,7 @@ export default function AdminPanel() {
 
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, (currentUser) => {
-      if (currentUser && currentUser.email === "auraadmin123@gmail.com") {
+      if (currentUser && currentUser.email === "prateeksengar8882@gmail.com") {
         setUser(currentUser);
       } else {
         setUser(null);
@@ -263,7 +263,7 @@ export default function AdminPanel() {
     e.preventDefault();
     setLoginError("");
 
-    if (loginEmail !== "auraadmin123@gmail.com") {
+    if (loginEmail !== "prateeksengar8882@gmail.com") {
       setLoginError("Unauthorized access. Admin only.");
       return;
     }
@@ -306,6 +306,8 @@ export default function AdminPanel() {
   const [newCouponCode, setNewCouponCode] = useState("");
   const [newCouponDiscount, setNewCouponDiscount] = useState("10% Off");
   const [newCouponProduct, setNewCouponProduct] = useState("all");
+  const [editingCouponCode, setEditingCouponCode] = useState<string | null>(null);
+  const [isEditCouponModalOpen, setIsEditCouponModalOpen] = useState(false);
   const [chartFilter, setChartFilter] = useState<"7d" | "30d" | "90d" | "12m" | "All">("12m");
   const [selectedProduct, setSelectedProduct] = useState<Product | null>(null);
   const [orderFilter, setOrderFilter] = useState<"All" | "Processing" | "Shipped" | "Delivered" | "Returned" | "Return Requested" | "Return Approved">("All");
@@ -353,6 +355,12 @@ export default function AdminPanel() {
         const usersSnap = await getDocs(collection(db, "users"));
         setTotalUsersCountReal(usersSnap.docs.length);
 
+        const productsSnap = await getDocs(collection(db, "products"));
+        const fsProducts = productsSnap.docs.map(docSnap => ({ ...docSnap.data(), id: docSnap.id } as any));
+        if (fsProducts.length > 0) {
+          setProductList(fsProducts);
+        }
+
 
         const couponsSnap = await getDocs(collection(db, "coupons"));
         const couponsList = couponsSnap.docs.map(docSnap => ({ ...docSnap.data(), id: docSnap.id } as any));
@@ -368,11 +376,13 @@ export default function AdminPanel() {
           return timeB - timeA;
         });
         const mappedReviews = reviewsList.map(r => {
-          const prod = PRODUCTS.find(p => p.id === r.productId);
+          const prod = fsProducts.length > 0 
+            ? fsProducts.find(p => p.id === r.productId || r.productId?.startsWith(`${p.id}-`)) 
+            : PRODUCTS.find(p => p.id === r.productId || r.productId?.startsWith(`${p.id}-`));
           return {
             ...r,
             productName: prod?.name || "Unknown Product",
-            productImg: prod?.image || "",
+            productImg: prod?.image || prod?.mainImage || "",
             dateStr: r.createdAt ? new Date(r.createdAt.toMillis()).toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" }) : "Recently"
           };
         });
@@ -447,8 +457,24 @@ export default function AdminPanel() {
     const codeId = newCouponCode.toUpperCase();
     const newCoupon = { code: codeId, discount: newCouponDiscount, productId: newCouponProduct, status: "Active", usages: 0 };
 
+    if (editingCouponCode) {
+      setCoupons((prev) => prev.map((c) => ((c.code || c.id) === editingCouponCode ? { ...c, ...newCoupon, code: editingCouponCode, status: c.status, usages: c.usages } : c)));
+      setEditingCouponCode(null);
+      setNewCouponCode("");
+      setNewCouponDiscount("10% Off");
+      setNewCouponProduct("all");
+      setIsEditCouponModalOpen(false);
+      try {
+        await setDoc(doc(db, "coupons", editingCouponCode), { discount: newCouponDiscount, productId: newCouponProduct }, { merge: true });
+      } catch (err) {
+        console.error("Failed to update coupon:", err);
+      }
+      return;
+    }
+
     setCoupons((prev) => [...prev, { ...newCoupon, id: codeId }]);
     setNewCouponCode("");
+    setNewCouponDiscount("10% Off");
     setNewCouponProduct("all");
 
     try {
@@ -456,6 +482,32 @@ export default function AdminPanel() {
     } catch (err) {
       console.error("Failed to add coupon:", err);
     }
+  };
+
+  const handleDeleteCoupon = async (code: string) => {
+    if (!confirm(`Are you sure you want to delete coupon ${code}?`)) return;
+    setCoupons((prev) => prev.filter(c => (c.code || c.id) !== code));
+    try {
+      await deleteDoc(doc(db, "coupons", code));
+    } catch (err) {
+      console.error("Failed to delete coupon:", err);
+    }
+  };
+
+  const handleEditCoupon = (coupon: any) => {
+    setEditingCouponCode(coupon.code || coupon.id);
+    setNewCouponCode(coupon.code || coupon.id);
+    setNewCouponDiscount(coupon.discount || "10% Off");
+    setNewCouponProduct(coupon.productId || "all");
+    setIsEditCouponModalOpen(true);
+  };
+
+  const handleCancelEdit = () => {
+    setEditingCouponCode(null);
+    setNewCouponCode("");
+    setNewCouponDiscount("10% Off");
+    setNewCouponProduct("all");
+    setIsEditCouponModalOpen(false);
   };
 
   const handleToggleCoupon = async (code: string) => {
@@ -511,11 +563,11 @@ export default function AdminPanel() {
     });
 
     const mapped = Array.from(productSales.entries()).map(([id, rev]) => {
-      const prod = PRODUCTS.find(p => p.id === id);
+      const prod = productList.find(p => p.id === id);
       return {
         id,
         name: prod?.name || "Unknown Product",
-        image: prod?.image || "",
+        image: prod?.image || prod?.mainImage || "",
         revenue: rev
       };
     }).sort((a, b) => b.revenue - a.revenue);
@@ -772,7 +824,7 @@ export default function AdminPanel() {
     orders.forEach(o => {
       o.items?.forEach(item => {
         const pid = item.productId || item.id;
-        const prod = PRODUCTS.find(p => p.id === pid);
+        const prod = productList.find(p => p.id === pid);
         if (prod?.category) {
           const rev = item.price * item.quantity;
           catMap.set(prod.category, (catMap.get(prod.category) || 0) + rev);
@@ -791,7 +843,7 @@ export default function AdminPanel() {
       .slice(0, 4)
       .map((item, idx) => ({ ...item, color: colors[idx % colors.length] }));
 
-    const lowStockProducts = PRODUCTS.map(p => {
+    const lowStockProducts = productList.map(p => {
       const sold = soldQtyMap.get(p.id) || 0;
       const stock = Math.max(0, 100 - sold);
       return { ...p, stock, pct: Math.round((stock / 100) * 100) };
@@ -816,7 +868,7 @@ export default function AdminPanel() {
     );
   }
 
-  if (!user || user.email !== "auraadmin123@gmail.com") {
+  if (!user || user.email !== "prateeksengar8882@gmail.com") {
     return (
       <div className="min-h-screen bg-[#FFFFFF] flex items-center justify-center p-4 selection:bg-[#5BA6D6] selection:text-[#0D3C6A]">
         <div className="w-full max-w-md bg-white rounded-3xl p-8 sm:p-10 shadow-xl border border-[#B0B7C3] text-center">
@@ -1178,7 +1230,7 @@ export default function AdminPanel() {
                       {lowStockProducts.map((p, i) => (
                         <div key={p.id} className="flex items-center gap-4 bg-[#FAF6F0]/60 border border-[#B0B7C3] rounded-2xl p-4">
                           <div className="relative w-14 h-14 rounded-xl bg-white border border-[#B0B7C3] p-1 shrink-0 overflow-hidden">
-                            <Image data-pin-nopin="true" src={p.image} alt={p.name} fill sizes="56px" className="object-contain" />
+                            <Image data-pin-nopin="true" src={p.image || p.mainImage || "/placeholder.png"} alt={p.name} fill sizes="56px" className="object-contain" />
                           </div>
                           <div className="min-w-0">
                             <h4 className="text-xs font-semibold text-[#0D3C6A] truncate">{p.name}</h4>
@@ -1200,12 +1252,13 @@ export default function AdminPanel() {
                           <tbody className="text-xs font-light text-[#0D3C6A]/80 divide-y divide-[#B0B7C3]/60">
                             {topProductsList.slice(0, 4).map((tp, idx) => {
                               const p = productList.find(px => px.id === tp.id) || productList[0];
+                              const displayPrice = p.quantities && p.quantities.length > 0 ? p.quantities[0].price : p.price;
                               return (
                                 <tr key={tp.id || idx} className="hover:bg-[#FAF6F0]/40 transition-colors">
-                                  <td className="py-3 flex items-center gap-3"><div className="relative w-8 h-8 rounded-lg bg-[#FAF6F0] overflow-hidden shrink-0 border border-[#5BA6D6] p-0.5"><Image data-pin-nopin="true" src={p.image} alt={p.name} fill sizes="32px" className="object-contain" /></div><span className="font-medium text-[#0D3C6A] line-clamp-1">{p.name}</span></td>
+                                  <td className="py-3 flex items-center gap-3"><div className="relative w-8 h-8 rounded-lg bg-[#FAF6F0] overflow-hidden shrink-0 border border-[#5BA6D6] p-0.5"><Image data-pin-nopin="true" src={p.image || p.mainImage || "/placeholder.png"} alt={p.name} fill sizes="32px" className="object-contain" /></div><span className="font-medium text-[#0D3C6A] line-clamp-1">{p.name}</span></td>
                                   <td className="py-3 uppercase text-[10px] tracking-wider text-[#00A896] font-medium">{p.category}</td>
                                   <td className="py-3"><Pill tone="green">In Stock</Pill></td>
-                                  <td className="py-3 font-semibold text-[#0D3C6A]">₹{p.price.toFixed(2).replace(/\.00$/, "")}</td>
+                                  <td className="py-3 font-semibold text-[#0D3C6A]">₹{displayPrice?.toFixed(2).replace(/\.00$/, "") || (p.price && p.price.toFixed(2).replace(/\.00$/, ""))}</td>
                                 </tr>
                               );
                             })}
@@ -1263,6 +1316,26 @@ export default function AdminPanel() {
                             {savingTarget ? "Saving..." : "Save"}
                           </button>
                         </div>
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Edit Coupon Modal */}
+                  {isEditCouponModalOpen && (
+                    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-sm">
+                      <div className="bg-white rounded-3xl p-6 sm:p-8 max-w-sm w-full shadow-2xl relative">
+                        <button onClick={handleCancelEdit} className="absolute top-4 right-4 text-[#00A896] hover:text-[#0D3C6A] transition-colors">
+                          <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12" /></svg>
+                        </button>
+                        <h2 className="font-serif text-xl text-[#0D3C6A] uppercase tracking-wider mb-2">Edit Coupon</h2>
+                        <p className="text-[10px] text-[#00A896] uppercase tracking-widest mb-6 block">Update details for {editingCouponCode}</p>
+
+                        <form onSubmit={handleAddCoupon} className="space-y-6">
+                          <div className="flex flex-col space-y-1"><label className="text-[9px] uppercase tracking-wider text-[#00A896] font-semibold">Code</label><input type="text" value={newCouponCode} onChange={(e) => setNewCouponCode(e.target.value)} disabled className="bg-[#FAF6F0] border border-[#5BA6D6] rounded-xl px-4 py-3 text-xs text-[#0D3C6A] focus:outline-none disabled:opacity-50" /></div>
+                          <div className="flex flex-col space-y-1"><label className="text-[9px] uppercase tracking-wider text-[#00A896] font-semibold">Discount rate</label><select value={newCouponDiscount} onChange={(e) => setNewCouponDiscount(e.target.value)} className="bg-[#FAF6F0] border border-[#5BA6D6] rounded-xl px-4 py-3 text-xs text-[#0D3C6A] focus:outline-none"><option>10% Off</option><option>15% Off</option><option>20% Off</option><option>25% Off</option></select></div>
+                          <div className="flex flex-col space-y-1"><label className="text-[9px] uppercase tracking-wider text-[#00A896] font-semibold">Applicable Product</label><select value={newCouponProduct} onChange={(e) => setNewCouponProduct(e.target.value)} className="bg-[#FAF6F0] border border-[#5BA6D6] rounded-xl px-4 py-3 text-xs text-[#0D3C6A] focus:outline-none"><option value="all">All Products (Entire Cart)</option>{productList.map(p => (<option key={p.id} value={p.id}>{p.name}</option>))}</select></div>
+                          <button type="submit" className="w-full bg-[#0D3C6A] hover:bg-[#383838] text-white font-bold text-xs uppercase tracking-widest py-3.5 rounded-xl transition-all shadow-md">Update Coupon</button>
+                        </form>
                       </div>
                     </div>
                   )}
@@ -1348,7 +1421,7 @@ export default function AdminPanel() {
                               <h5 className="text-[9px] uppercase tracking-widest text-[#00A896] font-bold mb-3">Order Items</h5>
                               <div className="flex flex-wrap gap-3">
                                 {o.items.map((item: any, iIdx: number) => {
-                                  const matchedProduct = PRODUCTS.find((pp) => pp.id === (item.productId || item.id));
+                                  const matchedProduct = productList.find((pp) => pp.id === (item.productId || item.id));
                                   const imgSrc = matchedProduct ? matchedProduct.image : item.image;
                                   return (
                                     <div key={iIdx} className="flex flex-col gap-2 bg-[#FAF6F0] border border-[#B0B7C3] rounded-xl p-3 w-full sm:w-auto">
@@ -1562,9 +1635,9 @@ export default function AdminPanel() {
                           <thead><tr className="border-b border-[#B0B7C3] text-[10px] uppercase tracking-wider text-[#00A896] font-semibold"><th className="pb-3">Code</th><th className="pb-3">Discount</th><th className="pb-3">Applies To</th><th className="pb-3">Usages</th><th className="pb-3">Actions</th></tr></thead>
                           <tbody className="text-xs text-[#0D3C6A]/80 divide-y divide-[#B0B7C3]/60 font-light">
                             {coupons.map((c) => {
-                              const prod = c.productId === "all" ? "All Products" : PRODUCTS.find(p => p.id === c.productId)?.name || "Unknown Product";
+                              const prod = c.productId === "all" ? "All Products" : productList.find(p => p.id === c.productId)?.name || "Unknown Product";
                               return (
-                                <tr key={c.code} className="hover:bg-[#FAF6F0]/40 transition-colors"><td className="py-4 font-bold text-[#0D3C6A] uppercase">{c.code}</td><td className="py-4 text-[#BCAE9E] font-medium">{c.discount}</td><td className="py-4 font-semibold">{prod}</td><td className="py-4">{c.usages} checkouts</td><td className="py-4"><button onClick={() => handleToggleCoupon(c.code)} className="text-[9px] font-bold text-[#00A896] hover:text-[#0D3C6A] uppercase tracking-wider border border-[#5BA6D6] hover:border-neutral-700 px-3 py-1 rounded-xl transition-colors">{c.status === "Active" ? "Deactivate" : "Activate"}</button></td></tr>
+                                <tr key={c.code} className="hover:bg-[#FAF6F0]/40 transition-colors"><td className="py-4 font-bold text-[#0D3C6A] uppercase">{c.code}</td><td className="py-4 text-[#BCAE9E] font-medium">{c.discount}</td><td className="py-4 font-semibold">{prod}</td><td className="py-4">{c.usages} checkouts</td><td className="py-4 flex gap-2 items-center"><button onClick={() => handleToggleCoupon(c.code)} className="text-[9px] font-bold text-[#00A896] hover:text-[#0D3C6A] uppercase tracking-wider border border-[#5BA6D6] hover:border-neutral-700 px-3 py-1 rounded-xl transition-colors">{c.status === "Active" ? "Deactivate" : "Activate"}</button><button onClick={() => handleEditCoupon(c)} className="text-[9px] font-bold text-[#0D3C6A] hover:bg-black/5 uppercase tracking-wider border border-transparent px-3 py-1 rounded-xl transition-colors">Edit</button><button onClick={() => handleDeleteCoupon(c.code)} className="text-[9px] font-bold text-red-600 hover:bg-red-50 uppercase tracking-wider border border-transparent px-3 py-1 rounded-xl transition-colors">Delete</button></td></tr>
                               );
                             })}
                           </tbody>
@@ -1572,11 +1645,13 @@ export default function AdminPanel() {
                       </div>
                     </Card>
 
-                    <form onSubmit={handleAddCoupon} className="lg:col-span-4 bg-white border border-[#B0B7C3] rounded-3xl p-6 shadow-sm space-y-6">
-                      <h3 className="font-serif text-base text-[#0D3C6A] font-medium uppercase tracking-wider border-b border-[#B0B7C3] pb-3">Add Coupon</h3>
+                    <form id="coupon-form" onSubmit={handleAddCoupon} className="lg:col-span-4 bg-white border border-[#B0B7C3] rounded-3xl p-6 shadow-sm space-y-6">
+                      <div className="flex items-center justify-between border-b border-[#B0B7C3] pb-3">
+                        <h3 className="font-serif text-base text-[#0D3C6A] font-medium uppercase tracking-wider">Add Coupon</h3>
+                      </div>
                       <div className="flex flex-col space-y-1"><label className="text-[9px] uppercase tracking-wider text-[#00A896] font-semibold">Code</label><input type="text" placeholder="e.g. EXTRA20" value={newCouponCode} onChange={(e) => setNewCouponCode(e.target.value)} className="bg-[#FAF6F0] border border-[#5BA6D6] rounded-xl px-4 py-3 text-xs text-[#0D3C6A] focus:outline-none" /></div>
                       <div className="flex flex-col space-y-1"><label className="text-[9px] uppercase tracking-wider text-[#00A896] font-semibold">Discount rate</label><select value={newCouponDiscount} onChange={(e) => setNewCouponDiscount(e.target.value)} className="bg-[#FAF6F0] border border-[#5BA6D6] rounded-xl px-4 py-3 text-xs text-[#0D3C6A] focus:outline-none"><option>10% Off</option><option>15% Off</option><option>20% Off</option><option>25% Off</option></select></div>
-                      <div className="flex flex-col space-y-1"><label className="text-[9px] uppercase tracking-wider text-[#00A896] font-semibold">Applicable Product</label><select value={newCouponProduct} onChange={(e) => setNewCouponProduct(e.target.value)} className="bg-[#FAF6F0] border border-[#5BA6D6] rounded-xl px-4 py-3 text-xs text-[#0D3C6A] focus:outline-none"><option value="all">All Products (Entire Cart)</option>{PRODUCTS.map(p => (<option key={p.id} value={p.id}>{p.name}</option>))}</select></div>
+                      <div className="flex flex-col space-y-1"><label className="text-[9px] uppercase tracking-wider text-[#00A896] font-semibold">Applicable Product</label><select value={newCouponProduct} onChange={(e) => setNewCouponProduct(e.target.value)} className="bg-[#FAF6F0] border border-[#5BA6D6] rounded-xl px-4 py-3 text-xs text-[#0D3C6A] focus:outline-none"><option value="all">All Products (Entire Cart)</option>{productList.map(p => (<option key={p.id} value={p.id}>{p.name}</option>))}</select></div>
                       <button type="submit" className="w-full bg-[#BCAE9E] hover:opacity-85 text-black font-bold text-xs uppercase tracking-widest py-3.5 rounded-xl transition-all shadow-md">Create coupon</button>
                     </form>
                   </div>

@@ -65,8 +65,8 @@ const CATEGORIES = [
   { name: "Moisturizers", image: "/category-moisturizers.png", description: "Rich and nourishing moisturizers for healthy skin." },
   { name: "Sun Care", image: "/mineral-sunscreen.png", description: "Broad spectrum SPF protection for daily use." },
   { name: "Toners", image: "/niacinamide-toner.png", description: "Balancing and refining toners." },
-  { name: "Sets & Kits", image: "/hero-products.png", description: "Curated collections of our best sellers." },
-  { name: "New Arrivals", image: "/coconut-body-butter.png", description: "The latest additions to our skincare line." },
+  { name: "Body Care", image: "/coconut-body-butter.png", description: "Nourishing body care products." },
+  { name: "Eye & Lip Care", image: "/instagram-hands-cream.png", description: "Delicate care for eyes and lips." },
 ];
 
 async function seed() {
@@ -75,7 +75,7 @@ async function seed() {
   // Authenticate as Admin to allow Firestore writes
   try {
     console.log("Authenticating with Firebase...");
-    await signInWithEmailAndPassword(auth, "auraadmin123@gmail.com", "auraadmin123");
+    await signInWithEmailAndPassword(auth, "prateeksengar8882@gmail.com", "prateeksengar8882");
     console.log("Authenticated successfully.");
   } catch (err) {
     console.error("Failed to authenticate:", err);

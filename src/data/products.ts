@@ -43,8 +43,8 @@ export const PRODUCTS: Product[] = [
     category: "Moisturizers",
     description: "Nourishing moisturizer for healthy skin barrier",
     price: 36.00,
-    image: "https://images.unsplash.com/photo-1608248593840-2e3eb8c6c8ce?q=80&w=600&auto=format&fit=crop",
-    mainImage: "https://images.unsplash.com/photo-1608248593840-2e3eb8c6c8ce?q=80&w=600&auto=format&fit=crop",
+    image: "/daily-moisturizer.png",
+    mainImage: "/daily-moisturizer.png",
     ingredients: ["Hyaluronic acid", "Niacinamide"],
     quantities: [{ label: "25ml", price: 50 }, { label: "50ml", price: 100 }, { label: "100ml", price: 150 }]
   },
@@ -123,8 +123,8 @@ export const PRODUCTS: Product[] = [
     category: "Serums",
     description: "Calming face oil with active hemp botanical extracts",
     price: 18.00,
-    image: "https://images.unsplash.com/photo-1629198725970-7b5871f9801b?q=80&w=600&auto=format&fit=crop",
-    mainImage: "https://images.unsplash.com/photo-1629198725970-7b5871f9801b?q=80&w=600&auto=format&fit=crop",
+    image: "/premium-cbd-oil.jpg",
+    mainImage: "/premium-cbd-oil.jpg",
     ingredients: ["Vitamin E"],
     quantities: [{ label: "25ml", price: 50 }, { label: "50ml", price: 100 }, { label: "100ml", price: 150 }]
   },

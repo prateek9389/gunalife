@@ -1,62 +1,59 @@
 "use client";
 
-import React, { useRef, useLayoutEffect } from "react";
+import React, { useRef, useEffect } from "react";
 import Image from "next/image";
-import { gsap } from "gsap";
-import { ScrollTrigger } from "gsap/ScrollTrigger";
-
-gsap.registerPlugin(ScrollTrigger);
 
 export default function HorizontalScrollGallery() {
-  const sectionRef = useRef<HTMLDivElement>(null);
   const trackRef = useRef<HTMLDivElement>(null);
 
-  useLayoutEffect(() => {
-    const ctx = gsap.context(() => {
-      // 100ms safety check delay to guarantee full page layout paint before ScrollTrigger initialization
-      const timer = setTimeout(() => {
-        if (!sectionRef.current || !trackRef.current) return;
+  useEffect(() => {
+    const track = trackRef.current;
+    if (!track) return;
 
-        const trackWidth = trackRef.current.scrollWidth;
-        const viewportWidth = window.innerWidth;
-        const scrollDistance = trackWidth - viewportWidth;
-
-        if (scrollDistance <= 0) return;
-
-        gsap.to(trackRef.current, {
-          x: -scrollDistance,
-          ease: "none",
-          scrollTrigger: {
-            trigger: sectionRef.current,
-            pin: true,
-            scrub: 1, // Smooth scrub scrolling
-            start: "top top",
-            end: () => `+=${scrollDistance}`,
-            invalidateOnRefresh: true,
-          },
+    const timer = setInterval(() => {
+      const firstCard = track.children[1] as HTMLElement; // First child is the style tag, so index 1 is the first card
+      if (!firstCard) return;
+      
+      const maxScrollLeft = track.scrollWidth - track.clientWidth;
+      const currentScroll = track.scrollLeft;
+      
+      // If we are at the end, smoothly scroll back to the start
+      if (currentScroll >= maxScrollLeft - 10) {
+        track.scrollTo({
+          left: 0,
+          behavior: "smooth"
         });
-      }, 100);
+      } else {
+        // Scroll forward by one card width (plus some gap buffer so snap takes over)
+        track.scrollTo({
+          left: currentScroll + firstCard.offsetWidth,
+          behavior: "smooth"
+        });
+      }
+    }, 4000); // 4 seconds per slide
 
-      return () => clearTimeout(timer);
-    });
-
-    return () => ctx.revert();
+    return () => clearInterval(timer);
   }, []);
 
   return (
     <div 
       id="about"
-      ref={sectionRef} 
-      className="relative w-full h-screen overflow-hidden bg-[#FFFFFF] border-b border-[#B0B7C3]"
+      className="relative w-full h-screen overflow-hidden bg-[#FFFFFF] border-b border-[#B0B7C3] flex items-center justify-center"
     >
-      {/* Horizontal Track Container - Cards take 80% screen (80vw and 80vh) */}
+      {/* Horizontal Track Container */}
       <div 
         ref={trackRef} 
-        className="flex flex-row items-center h-full w-max px-[10vw] gap-8 sm:gap-12 select-none"
+        className="flex flex-row items-center h-full w-full overflow-x-auto snap-x snap-mandatory px-[10vw] gap-8 sm:gap-12 no-scrollbar"
+        style={{ scrollbarWidth: 'none', msOverflowStyle: 'none' }}
       >
+        <style dangerouslySetInnerHTML={{__html: `
+          .no-scrollbar::-webkit-scrollbar {
+            display: none;
+          }
+        `}} />
         
         {/* CARD 1: Intro Text & Hero Image (80vw / 80vh) */}
-        <div className="w-[80vw] h-[80vh] flex-shrink-0 bg-[#F5F2EB] rounded-3xl overflow-hidden border border-[#B0B7C3] shadow-md grid grid-cols-1 lg:grid-cols-2 items-stretch">
+        <div className="w-[80vw] h-[80vh] flex-shrink-0 snap-center bg-[#F5F2EB] rounded-3xl overflow-hidden border border-[#B0B7C3] shadow-md grid grid-cols-1 lg:grid-cols-2 items-stretch">
           <div className="flex flex-col justify-center p-8 sm:p-12 lg:p-16 space-y-6 text-[#0D3C6A]">
             <span className="text-[10px] font-bold tracking-[0.3em] text-[#00A896] uppercase block">
               GUNALIFE Collections
@@ -66,10 +63,10 @@ export default function HorizontalScrollGallery() {
               for <span className="italic font-light">skin health.</span>
             </h2>
             <p className="text-xs sm:text-sm text-[#00A896] leading-relaxed tracking-wide font-light max-w-md">
-              Discover our carefully curated products and step-by-step rituals. Scroll horizontally to browse our collection, showing alternating videos and product images.
+              Discover our carefully curated products and step-by-step rituals. Browse our collection showing alternating videos and product images.
             </p>
             <div className="pt-2 flex items-center gap-4 text-xs font-bold uppercase tracking-widest text-[#0D3C6A]">
-              <span>Scroll down to slide</span>
+              <span>Swipe to explore</span>
               <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M17 8l4 4m0 0l-4 4m4-4H3" />
               </svg>
@@ -87,7 +84,7 @@ export default function HorizontalScrollGallery() {
         </div>
 
         {/* CARD 2: Video Panel (Deep Cleansing Loop, 80vw / 80vh) */}
-        <div className="w-[80vw] h-[80vh] flex-shrink-0 relative overflow-hidden bg-black rounded-3xl border border-[#B0B7C3] shadow-md">
+        <div className="w-[80vw] h-[80vh] flex-shrink-0 snap-center relative overflow-hidden bg-black rounded-3xl border border-[#B0B7C3] shadow-md">
           <video 
             autoPlay 
             loop 
@@ -105,7 +102,7 @@ export default function HorizontalScrollGallery() {
         </div>
 
         {/* CARD 3: Image Panel (Active Hydration Splash, 80vw / 80vh) */}
-        <div className="w-[80vw] h-[80vh] flex-shrink-0 bg-white rounded-3xl border border-[#B0B7C3] shadow-md grid grid-cols-1 lg:grid-cols-2 items-stretch">
+        <div className="w-[80vw] h-[80vh] flex-shrink-0 snap-center bg-white rounded-3xl border border-[#B0B7C3] shadow-md grid grid-cols-1 lg:grid-cols-2 items-stretch">
           <div className="relative h-full w-full bg-[#B0B7C3] flex items-center justify-center p-8 pointer-events-none">
             <div className="relative w-full max-w-[280px] aspect-square drop-shadow-2xl">
               <Image data-pin-nopin="true" 
@@ -131,7 +128,7 @@ export default function HorizontalScrollGallery() {
         </div>
 
         {/* CARD 4: Video Panel (Model Skin Promise Loop, 80vw / 80vh) */}
-        <div className="w-[80vw] h-[80vh] flex-shrink-0 relative overflow-hidden bg-black rounded-3xl border border-[#B0B7C3] shadow-md">
+        <div className="w-[80vw] h-[80vh] flex-shrink-0 snap-center relative overflow-hidden bg-black rounded-3xl border border-[#B0B7C3] shadow-md">
           <video 
             autoPlay 
             loop 
@@ -149,7 +146,7 @@ export default function HorizontalScrollGallery() {
         </div>
 
         {/* CARD 5: Image Panel (Daily Moisturizer Jar, 80vw / 80vh) */}
-        <div className="w-[80vw] h-[80vh] flex-shrink-0 bg-[#F5F2EB] rounded-3xl border border-[#B0B7C3] shadow-md grid grid-cols-1 lg:grid-cols-2 items-stretch">
+        <div className="w-[80vw] h-[80vh] flex-shrink-0 snap-center bg-[#F5F2EB] rounded-3xl border border-[#B0B7C3] shadow-md grid grid-cols-1 lg:grid-cols-2 items-stretch">
           <div className="flex flex-col justify-center p-8 sm:p-12 lg:p-16 space-y-6 text-[#0D3C6A]">
             <span className="text-[9px] font-bold tracking-[0.25em] text-[#00A896] uppercase block">
               Step 04
@@ -175,7 +172,7 @@ export default function HorizontalScrollGallery() {
         </div>
 
         {/* CARD 6: Video Panel (Skincare Bottle Loop, 80vw / 80vh) */}
-        <div className="w-[80vw] h-[80vh] flex-shrink-0 relative overflow-hidden bg-black rounded-3xl border border-[#B0B7C3] shadow-md">
+        <div className="w-[80vw] h-[80vh] flex-shrink-0 snap-center relative overflow-hidden bg-black rounded-3xl border border-[#B0B7C3] shadow-md">
           <video 
             autoPlay 
             loop 

@@ -47,6 +47,43 @@ export default function ProductDetailPage() {
   const [selectedImage, setSelectedImage] = useState<string | null>(null);
   const [selectedQuantity, setSelectedQuantity] = useState<{label: string, price: number, image?: string} | null>(null);
   const [openDropdownId, setOpenDropdownId] = useState<string | null>(null);
+  const [selectedCarouselQuantities, setSelectedCarouselQuantities] = useState<{ [key: string]: { label: string, price: number, image?: string } }>({});
+
+  const handleAddToCartCarousel = (e: React.MouseEvent, carouselProduct: FirestoreProduct) => {
+    e.preventDefault();
+    e.stopPropagation();
+
+    const activeQty = selectedCarouselQuantities[carouselProduct.id] || (carouselProduct.quantities && carouselProduct.quantities.filter(q => !q.label.toLowerCase().includes("pack"))[0]);
+    
+    let productToAdd = { ...carouselProduct } as any;
+    if (activeQty) {
+      productToAdd = {
+        ...carouselProduct,
+        id: `${carouselProduct.id}-${activeQty.label}`,
+        name: `${carouselProduct.name} - ${activeQty.label}`,
+        price: activeQty.price,
+        image: activeQty.image || carouselProduct.mainImage || "/placeholder.png"
+      };
+    } else {
+      productToAdd = {
+        ...carouselProduct,
+        image: carouselProduct.mainImage || "/placeholder.png"
+      };
+    }
+
+    setCartItems((prev) => {
+      const existing = prev.find((item) => item.product.id === productToAdd.id);
+      if (existing) {
+        return prev.map((item) =>
+          item.product.id === productToAdd.id
+            ? { ...item, quantity: item.quantity + 1 }
+            : item
+        );
+      }
+      return [...prev, { product: productToAdd, quantity: 1 }];
+    });
+    setToastMessage(`✨ ${productToAdd.name} added to bag.`);
+  };
 
   // Top Carousel State
   const [currentSlide, setCurrentSlide] = useState(0);
@@ -72,10 +109,15 @@ export default function ProductDetailPage() {
             setSelectedQuantity(finalQuantities[0]);
           }
 
-          // Fetch approved reviews
-          const reviewsQ = query(collection(db, "reviews"), where("productId", "==", prodDoc.id), where("status", "==", "approved"));
+          // Fetch approved reviews (using prefix match to handle variant IDs like product-50ml)
+          const reviewsQ = query(collection(db, "reviews"), 
+            where("productId", ">=", prodDoc.id),
+            where("productId", "<", prodDoc.id + '\uf8ff')
+          );
           const reviewsSnap = await getDocs(reviewsQ);
-          const reviewsData = reviewsSnap.docs.map(d => ({ ...d.data(), id: d.id } as Review));
+          const reviewsData = reviewsSnap.docs
+            .map(d => ({ ...d.data(), id: d.id } as Review))
+            .filter(r => r.status === "approved" && (r.productId === prodDoc.id || r.productId.startsWith(prodDoc.id + '-')));
           setReviews(reviewsData);
 
 
@@ -202,10 +244,6 @@ export default function ProductDetailPage() {
   };
 
   const handleAddToCart = () => {
-    if (!auth.currentUser) {
-      window.dispatchEvent(new CustomEvent('open-auth-modal'));
-      return;
-    }
 
     setCartItems((prev) => {
       const existing = prev.find((item) => item.product.id === legacyProductFormat.id);
@@ -576,9 +614,57 @@ export default function ProductDetailPage() {
                         <Image data-pin-nopin="true" src={item.mainImage} alt={item.name} fill sizes="240px" className="object-contain p-2 opacity-95 group-hover:scale-102 transition-transform duration-500" />
                       )}
                     </div>
-                    <div className="flex justify-between items-baseline gap-2">
-                      <h4 className="font-serif text-xs font-light text-[#0D3C6A] tracking-wide line-clamp-1">{item.name}</h4>
-                      <span className="font-serif text-xs text-[#0D3C6A] whitespace-nowrap">₹{item.price.toFixed(2).replace(/\.00$/, "")}</span>
+                    <div className="flex flex-col space-y-2">
+                      <div className="flex justify-between items-start gap-2">
+                        <h4 className="font-serif text-sm font-semibold text-[#0D3C6A] tracking-wide line-clamp-1 flex-1">{item.name}</h4>
+                        {item.quantities && item.quantities.length > 0 && (() => {
+                          const sizeOptions = item.quantities.filter(q => !q.label.toLowerCase().includes("pack"));
+                          if (sizeOptions.length === 0) return null;
+                          return (
+                            <div className="relative z-20 shrink-0" onMouseLeave={() => setOpenDropdownId(null)}>
+                              <button
+                                onClick={(e) => { e.preventDefault(); e.stopPropagation(); setOpenDropdownId(openDropdownId === item.id ? null : item.id); }}
+                                className={`flex items-center gap-1 px-2 py-1 rounded-full border text-[9px] font-bold uppercase tracking-widest transition-colors ${openDropdownId === item.id ? 'bg-white border-[#0D3C6A] text-[#0D3C6A]' : 'bg-transparent border-[#B0B7C3] text-[#0D3C6A] hover:border-[#0D3C6A]'}`}
+                              >
+                                {(selectedCarouselQuantities[item.id]?.label || sizeOptions[0]?.label)}
+                                <svg className={`w-2.5 h-2.5 transition-transform duration-200 ${openDropdownId === item.id ? 'rotate-180' : ''}`} fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 9l-7 7-7-7" />
+                                </svg>
+                              </button>
+                              {openDropdownId === item.id && (
+                                <div className="absolute right-0 top-full mt-1 w-24 bg-white border border-[#B0B7C3] rounded-xl shadow-xl overflow-hidden z-50">
+                                  {sizeOptions.map((q) => (
+                                    <button
+                                      key={q.label}
+                                      className={`w-full text-left px-3 py-1.5 text-[9px] font-bold uppercase tracking-widest transition-colors ${
+                                        (selectedCarouselQuantities[item.id]?.label || sizeOptions[0]?.label) === q.label ? 'bg-[#FAF6F0] text-[#0D3C6A]' : 'text-[#0D3C6A]/80 hover:bg-[#FAF6F0]/50 hover:text-[#0D3C6A]'
+                                      }`}
+                                      onClick={(e) => {
+                                        e.preventDefault(); e.stopPropagation();
+                                        setSelectedCarouselQuantities(prev => ({ ...prev, [item.id]: q }));
+                                        setOpenDropdownId(null);
+                                      }}
+                                    >
+                                      {q.label}
+                                    </button>
+                                  ))}
+                                </div>
+                              )}
+                            </div>
+                          );
+                        })()}
+                      </div>
+                      <div className="flex items-center justify-between pt-1">
+                        <span className="text-sm font-bold text-[#0D3C6A]">
+                          ₹{(selectedCarouselQuantities[item.id]?.price || (item.quantities && item.quantities.filter(q => !q.label.toLowerCase().includes("pack"))[0]?.price) || item.price).toFixed(2).replace(/\.00$/, "")}
+                        </span>
+                        <button
+                          onClick={(e) => handleAddToCartCarousel(e, item)}
+                          className="w-7 h-7 rounded-full border border-[#0D3C6A] text-[#0D3C6A] flex items-center justify-center transition-all duration-300 hover:bg-[#0D3C6A] hover:text-white"
+                        >
+                          <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 4v16m8-8H4" /></svg>
+                        </button>
+                      </div>
                     </div>
                   </div>
                 ))}
@@ -601,9 +687,57 @@ export default function ProductDetailPage() {
                         <Image data-pin-nopin="true" src={item.mainImage} alt={item.name} fill sizes="240px" className="object-contain p-2 opacity-95 group-hover:scale-102 transition-transform duration-500" />
                       )}
                     </div>
-                    <div className="flex justify-between items-baseline gap-2">
-                      <h4 className="font-serif text-xs font-light text-[#0D3C6A] tracking-wide line-clamp-1">{item.name}</h4>
-                      <span className="font-serif text-xs text-[#0D3C6A] whitespace-nowrap">₹{item.price.toFixed(2).replace(/\.00$/, "")}</span>
+                    <div className="flex flex-col space-y-2">
+                      <div className="flex justify-between items-start gap-2">
+                        <h4 className="font-serif text-sm font-semibold text-[#0D3C6A] tracking-wide line-clamp-1 flex-1">{item.name}</h4>
+                        {item.quantities && item.quantities.length > 0 && (() => {
+                          const sizeOptions = item.quantities.filter(q => !q.label.toLowerCase().includes("pack"));
+                          if (sizeOptions.length === 0) return null;
+                          return (
+                            <div className="relative z-20 shrink-0" onMouseLeave={() => setOpenDropdownId(null)}>
+                              <button
+                                onClick={(e) => { e.preventDefault(); e.stopPropagation(); setOpenDropdownId(openDropdownId === item.id ? null : item.id); }}
+                                className={`flex items-center gap-1 px-2 py-1 rounded-full border text-[9px] font-bold uppercase tracking-widest transition-colors ${openDropdownId === item.id ? 'bg-white border-[#0D3C6A] text-[#0D3C6A]' : 'bg-transparent border-[#B0B7C3] text-[#0D3C6A] hover:border-[#0D3C6A]'}`}
+                              >
+                                {(selectedCarouselQuantities[item.id]?.label || sizeOptions[0]?.label)}
+                                <svg className={`w-2.5 h-2.5 transition-transform duration-200 ${openDropdownId === item.id ? 'rotate-180' : ''}`} fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 9l-7 7-7-7" />
+                                </svg>
+                              </button>
+                              {openDropdownId === item.id && (
+                                <div className="absolute right-0 top-full mt-1 w-24 bg-white border border-[#B0B7C3] rounded-xl shadow-xl overflow-hidden z-50">
+                                  {sizeOptions.map((q) => (
+                                    <button
+                                      key={q.label}
+                                      className={`w-full text-left px-3 py-1.5 text-[9px] font-bold uppercase tracking-widest transition-colors ${
+                                        (selectedCarouselQuantities[item.id]?.label || sizeOptions[0]?.label) === q.label ? 'bg-[#FAF6F0] text-[#0D3C6A]' : 'text-[#0D3C6A]/80 hover:bg-[#FAF6F0]/50 hover:text-[#0D3C6A]'
+                                      }`}
+                                      onClick={(e) => {
+                                        e.preventDefault(); e.stopPropagation();
+                                        setSelectedCarouselQuantities(prev => ({ ...prev, [item.id]: q }));
+                                        setOpenDropdownId(null);
+                                      }}
+                                    >
+                                      {q.label}
+                                    </button>
+                                  ))}
+                                </div>
+                              )}
+                            </div>
+                          );
+                        })()}
+                      </div>
+                      <div className="flex items-center justify-between pt-1">
+                        <span className="text-sm font-bold text-[#0D3C6A]">
+                          ₹{(selectedCarouselQuantities[item.id]?.price || (item.quantities && item.quantities.filter(q => !q.label.toLowerCase().includes("pack"))[0]?.price) || item.price).toFixed(2).replace(/\.00$/, "")}
+                        </span>
+                        <button
+                          onClick={(e) => handleAddToCartCarousel(e, item)}
+                          className="w-7 h-7 rounded-full border border-[#0D3C6A] text-[#0D3C6A] flex items-center justify-center transition-all duration-300 hover:bg-[#0D3C6A] hover:text-white"
+                        >
+                          <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 4v16m8-8H4" /></svg>
+                        </button>
+                      </div>
                     </div>
                   </div>
                 ))}
@@ -626,9 +760,57 @@ export default function ProductDetailPage() {
                         <Image data-pin-nopin="true" src={item.mainImage} alt={item.name} fill sizes="240px" className="object-contain p-2 opacity-95 group-hover:scale-102 transition-transform duration-500" />
                       )}
                     </div>
-                    <div className="flex justify-between items-baseline gap-2">
-                      <h4 className="font-serif text-xs font-light text-[#0D3C6A] tracking-wide line-clamp-1">{item.name}</h4>
-                      <span className="font-serif text-xs text-[#0D3C6A] whitespace-nowrap">₹{item.price.toFixed(2).replace(/\.00$/, "")}</span>
+                    <div className="flex flex-col space-y-2">
+                      <div className="flex justify-between items-start gap-2">
+                        <h4 className="font-serif text-sm font-semibold text-[#0D3C6A] tracking-wide line-clamp-1 flex-1">{item.name}</h4>
+                        {item.quantities && item.quantities.length > 0 && (() => {
+                          const sizeOptions = item.quantities.filter(q => !q.label.toLowerCase().includes("pack"));
+                          if (sizeOptions.length === 0) return null;
+                          return (
+                            <div className="relative z-20 shrink-0" onMouseLeave={() => setOpenDropdownId(null)}>
+                              <button
+                                onClick={(e) => { e.preventDefault(); e.stopPropagation(); setOpenDropdownId(openDropdownId === item.id ? null : item.id); }}
+                                className={`flex items-center gap-1 px-2 py-1 rounded-full border text-[9px] font-bold uppercase tracking-widest transition-colors ${openDropdownId === item.id ? 'bg-white border-[#0D3C6A] text-[#0D3C6A]' : 'bg-transparent border-[#B0B7C3] text-[#0D3C6A] hover:border-[#0D3C6A]'}`}
+                              >
+                                {(selectedCarouselQuantities[item.id]?.label || sizeOptions[0]?.label)}
+                                <svg className={`w-2.5 h-2.5 transition-transform duration-200 ${openDropdownId === item.id ? 'rotate-180' : ''}`} fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 9l-7 7-7-7" />
+                                </svg>
+                              </button>
+                              {openDropdownId === item.id && (
+                                <div className="absolute right-0 top-full mt-1 w-24 bg-white border border-[#B0B7C3] rounded-xl shadow-xl overflow-hidden z-50">
+                                  {sizeOptions.map((q) => (
+                                    <button
+                                      key={q.label}
+                                      className={`w-full text-left px-3 py-1.5 text-[9px] font-bold uppercase tracking-widest transition-colors ${
+                                        (selectedCarouselQuantities[item.id]?.label || sizeOptions[0]?.label) === q.label ? 'bg-[#FAF6F0] text-[#0D3C6A]' : 'text-[#0D3C6A]/80 hover:bg-[#FAF6F0]/50 hover:text-[#0D3C6A]'
+                                      }`}
+                                      onClick={(e) => {
+                                        e.preventDefault(); e.stopPropagation();
+                                        setSelectedCarouselQuantities(prev => ({ ...prev, [item.id]: q }));
+                                        setOpenDropdownId(null);
+                                      }}
+                                    >
+                                      {q.label}
+                                    </button>
+                                  ))}
+                                </div>
+                              )}
+                            </div>
+                          );
+                        })()}
+                      </div>
+                      <div className="flex items-center justify-between pt-1">
+                        <span className="text-sm font-bold text-[#0D3C6A]">
+                          ₹{(selectedCarouselQuantities[item.id]?.price || (item.quantities && item.quantities.filter(q => !q.label.toLowerCase().includes("pack"))[0]?.price) || item.price).toFixed(2).replace(/\.00$/, "")}
+                        </span>
+                        <button
+                          onClick={(e) => handleAddToCartCarousel(e, item)}
+                          className="w-7 h-7 rounded-full border border-[#0D3C6A] text-[#0D3C6A] flex items-center justify-center transition-all duration-300 hover:bg-[#0D3C6A] hover:text-white"
+                        >
+                          <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 4v16m8-8H4" /></svg>
+                        </button>
+                      </div>
                     </div>
                   </div>
                 ))}
